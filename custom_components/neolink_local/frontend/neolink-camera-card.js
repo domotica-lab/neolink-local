@@ -11,12 +11,18 @@
  *   type: custom:neolink-camera-card
  *
  * Optional:
- *   cameras:            # default: every Neolink Local camera
+ *   cameras:            # default: every Neolink Local camera (else every camera)
  *     - camera.portone
  *     - entity: camera.giardino
  *       name: Giardino
  *       battery: sensor.giardino_batteria      # found on the device if omitted
  *       connected: binary_sensor.giardino_collegata
+ *       controls:                              # buttons on the video
+ *         - light.giardino_faro
+ *         - entity: switch.giardino_privacy
+ *           icon: mdi:eye-off
+ *       ptz:                                   # found on the device if omitted
+ *         left: button.giardino_move_left      # (…_move_left/right/up/down)
  *   autoplay: camera.portone   # camera that opens with the card (default: the first;
  *                              # false = start nothing)
  *   muted: true                # start muted (default)
@@ -25,7 +31,7 @@
  *   columns: 2                 # thumbnails per row (1-4, default 2)
  */
 
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const PLATFORM = "neolink_local";
 
 const STRINGS = {
@@ -41,6 +47,7 @@ const STRINGS = {
     fullscreen: "Schermo intero",
     none: "Nessuna telecamera Neolink Local trovata",
     loading: "Collegamento…",
+    stopped: "In pausa",
   },
   en: {
     play: "Watch",
@@ -54,6 +61,7 @@ const STRINGS = {
     fullscreen: "Full screen",
     none: "No Neolink Local camera found",
     loading: "Connecting…",
+    stopped: "Paused",
   },
 };
 
@@ -121,8 +129,10 @@ const STYLE = `
     font-size: 14px; font-weight: 500; letter-spacing: 0.1px; white-space: nowrap;
   }
   .pill .pname { overflow: hidden; text-overflow: ellipsis; }
+  /* Live state just above the name, bottom-left: the top is where cameras
+     print their own clock. */
   .tag {
-    position: absolute; z-index: 3; top: 10px; left: 10px;
+    position: absolute; z-index: 3; bottom: 46px; left: 10px;
     display: inline-flex; align-items: center; gap: 6px;
     height: 24px; padding: 0 10px; box-sizing: border-box; border-radius: 12px;
     font-size: 11px; font-weight: 600; letter-spacing: 0.7px; text-transform: uppercase;
@@ -148,6 +158,33 @@ const STYLE = `
   .btn:active { transform: scale(0.94); }
   .btn:focus-visible { outline: 2px solid #fff; }
   .btn ha-icon { --mdc-icon-size: 19px; color: #fff; }
+  .btn.glass.on { background: rgba(255, 255, 255, 0.92); }
+  .btn.glass.on ha-icon, .btn.glass.on ha-state-icon { color: #1c1c1c; }
+  .btn.glass.flash { background: var(--primary-color); }
+  .btn.na { opacity: 0.4; pointer-events: none; }
+  .btn ha-state-icon { --mdc-icon-size: 19px; color: #fff; display: flex; }
+  .ents {
+    position: absolute; z-index: 3; top: 10px; right: 10px;
+    display: flex; gap: 8px;
+  }
+  .pad {
+    position: absolute; z-index: 3; left: 50%; top: 50%;
+    width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%;
+    background: rgba(0, 0, 0, 0.32);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .pbtn {
+    all: unset; pointer-events: auto; cursor: pointer; position: absolute;
+    width: 38px; height: 38px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; color: #fff;
+  }
+  .pbtn:hover { background: rgba(255, 255, 255, 0.16); }
+  .pbtn:active { background: rgba(255, 255, 255, 0.3); }
+  .pbtn ha-icon { --mdc-icon-size: 26px; }
+  .pbtn.up { top: 2px; left: 37px; }
+  .pbtn.down { bottom: 2px; left: 37px; }
+  .pbtn.left { left: 2px; top: 37px; }
+  .pbtn.right { right: 2px; top: 37px; }
   .viewer:fullscreen { border-radius: 0; background: #000; }
   .viewer:fullscreen .still, .viewer:fullscreen .player video { object-fit: contain; }
 
@@ -289,9 +326,11 @@ class NeolinkCameraCard extends HTMLElement {
     const reg = hass.entities || {};
     let list = this._config.cameras;
     if (!list || !list.length) {
-      list = Object.keys(hass.states)
-        .filter((id) => id.startsWith("camera.") && reg[id] && reg[id].platform === PLATFORM)
-        .sort((a, b) => this._friendly(a).localeCompare(this._friendly(b)));
+      const all = Object.keys(hass.states).filter((id) => id.startsWith("camera."));
+      const neolink = all.filter((id) => reg[id] && reg[id].platform === PLATFORM);
+      list = (neolink.length ? neolink : all).sort((a, b) =>
+        this._friendly(a).localeCompare(this._friendly(b))
+      );
     }
     return list
       .map((item) => (typeof item === "string" ? { entity: item } : { ...item }))
@@ -305,13 +344,17 @@ class NeolinkCameraCard extends HTMLElement {
           connected: c.connected || found.connected,
           charging: c.charging || found.charging,
           lastImage: found.lastImage,
+          controls: (c.controls || [])
+            .map((x) => (typeof x === "string" ? { entity: x } : { ...x }))
+            .filter((x) => x.entity),
+          ptz: c.ptz === false ? null : { ...found.ptz, ...(c.ptz || {}) },
         };
       });
   }
 
   /** Find the other entities on the camera's device. */
   _siblings(entityId) {
-    const out = {};
+    const out = { ptz: {} };
     const hass = this._hass;
     const reg = hass.entities || {};
     const device = reg[entityId] && reg[entityId].device_id;
@@ -324,6 +367,11 @@ class NeolinkCameraCard extends HTMLElement {
       else if (id.startsWith("binary_sensor.") && e.translation_key === "connected") out.connected = id;
       else if (id.startsWith("binary_sensor.") && !out.connected && dc === "connectivity") out.connected = id;
       else if (id.startsWith("sensor.") && e.translation_key === "last_image") out.lastImage = id;
+      else if (id.startsWith("button.")) {
+        // PTZ step buttons, e.g. button.tapo_c200_move_left / ..._ptz_up
+        const m = id.match(/(?:move|ptz|pan|tilt)_(left|right|up|down)$/);
+        if (m) out.ptz[m[1]] = id;
+      }
     }
     return out;
   }
@@ -341,7 +389,7 @@ class NeolinkCameraCard extends HTMLElement {
     const camState = this._state(cam.entity);
     if (!camState || camState.state === "unavailable") return "na";
     const conn = this._state(cam.connected);
-    if (!conn) return "off";
+    if (!conn) return "on"; // no connectivity sensor (e.g. a wired camera)
     return conn.state === "on" ? "on" : "off";
   }
 
@@ -351,6 +399,47 @@ class NeolinkCameraCard extends HTMLElement {
     const v = Math.round(parseFloat(s.state));
     const cls = v < 15 ? "critical" : v < 30 ? "low" : "";
     return `<span class="bat ${cls}">${v}%</span>`;
+  }
+
+  _hasPtz(cam) {
+    const p = cam.ptz;
+    return !!(p && ["left", "right", "up", "down"].some((d) => this._state(p[d])));
+  }
+
+  /** Icon element for an entity: Home Assistant's own icon when available. */
+  _entityIcon(ctl) {
+    const st = this._state(ctl.entity);
+    if (!ctl.icon && st && customElements.get("ha-state-icon")) {
+      const el = document.createElement("ha-state-icon");
+      el.hass = this._hass;
+      el.stateObj = st;
+      return el;
+    }
+    const el = document.createElement("ha-icon");
+    const domain = ctl.entity.split(".")[0];
+    const on = st && st.state === "on";
+    const fallback = {
+      light: on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline",
+      switch: on ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline",
+      input_boolean: on ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline",
+      siren: "mdi:alarm-light",
+      button: "mdi:gesture-tap-button",
+      script: "mdi:script-text-play",
+      scene: "mdi:palette",
+      lock: st && st.state === "unlocked" ? "mdi:lock-open-variant" : "mdi:lock",
+    }[domain];
+    el.setAttribute("icon", ctl.icon || (st && st.attributes.icon) || fallback || "mdi:flash");
+    return el;
+  }
+
+  _runControl(entity) {
+    const domain = entity.split(".")[0];
+    const st = this._state(entity);
+    const call = (d, svc) => this._hass.callService(d, svc, { entity_id: entity });
+    if (domain === "button" || domain === "input_button") return call(domain, "press");
+    if (domain === "script" || domain === "scene") return call(domain, "turn_on");
+    if (domain === "lock") return call("lock", st && st.state === "locked" ? "unlock" : "lock");
+    return call("homeassistant", "toggle");
   }
 
   _thumbUrl(cam) {
@@ -383,8 +472,16 @@ class NeolinkCameraCard extends HTMLElement {
           <div class="player"></div>
           <div class="center"></div>
           <div class="tag glass"></div>
+          <div class="ents"></div>
+          <div class="pad" hidden>
+            <button class="pbtn up" data-dir="up"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+            <button class="pbtn left" data-dir="left"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+            <button class="pbtn right" data-dir="right"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
+            <button class="pbtn down" data-dir="down"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+          </div>
           <div class="pill glass"><span class="pname"></span></div>
           <div class="ctrls">
+            <button class="btn glass ptz" title="PTZ"><ha-icon icon="mdi:arrow-all"></ha-icon></button>
             <button class="btn glass mute"><ha-icon></ha-icon></button>
             <button class="btn glass full" title="${this._t("fullscreen")}"><ha-icon icon="mdi:fullscreen"></ha-icon></button>
           </div>
@@ -394,6 +491,17 @@ class NeolinkCameraCard extends HTMLElement {
     const $ = (sel) => root.querySelector(sel);
     $(".mute").addEventListener("click", () => this._toggleMute());
     $(".full").addEventListener("click", () => this._fullscreen());
+    $(".ptz").addEventListener("click", () => {
+      this._padOpen = !this._padOpen;
+      this._update();
+    });
+    for (const b of root.querySelectorAll(".pbtn")) {
+      b.addEventListener("click", () => {
+        const cam = this._cameras().find((c) => c.entity === this._active);
+        const target = cam && cam.ptz && cam.ptz[b.dataset.dir];
+        if (target) this._runControl(target);
+      });
+    }
     $(".center").addEventListener("click", () => {
       if (!this._active) this._playPreview();
     });
@@ -490,8 +598,16 @@ class NeolinkCameraCard extends HTMLElement {
         ? this._t("live")
         : state === "loading"
         ? this._t("loading")
-        : this._t(status === "na" ? "unavailable" : "asleep");
+        : this._t(status === "na" ? "unavailable" : "stopped");
     root.querySelector(".ctrls").hidden = state !== "playing";
+    const ptz = active && this._hasPtz(active);
+    root.querySelector(".ptz").hidden = !ptz;
+    root.querySelector(".ptz").classList.toggle("on", !!(ptz && this._padOpen));
+    const pad = root.querySelector(".pad");
+    pad.hidden = !(ptz && this._padOpen && state === "playing");
+    if (!pad.hidden)
+      for (const b of pad.querySelectorAll(".pbtn")) b.hidden = !this._state(active.ptz[b.dataset.dir]);
+    this._updateControls(cam);
     const mute = root.querySelector(".mute");
     mute.title = this._t("mute");
     mute.querySelector("ha-icon").setAttribute("icon", this._muted ? "mdi:volume-off" : "mdi:volume-high");
@@ -517,6 +633,46 @@ class NeolinkCameraCard extends HTMLElement {
     }
   }
 
+  /** Entity buttons (floodlight, privacy, siren…) in the video's top-right corner. */
+  _updateControls(cam) {
+    const box = this.shadowRoot.querySelector(".ents");
+    const ctls = (cam.controls || []).filter((c) => this._state(c.entity));
+    const key = cam.entity + "|" + ctls.map((c) => c.entity + (c.icon || "")).join(",");
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = "";
+      for (const ctl of ctls) {
+        const b = document.createElement("button");
+        b.className = "btn glass ent";
+        b.dataset.entity = ctl.entity;
+        b.appendChild(this._entityIcon(ctl));
+        b.addEventListener("click", () => {
+          if (ctl.entity.startsWith("button.")) {
+            b.classList.add("flash");
+            setTimeout(() => b.classList.remove("flash"), 400);
+          }
+          this._runControl(ctl.entity);
+        });
+        box.appendChild(b);
+      }
+    }
+    for (const b of box.children) {
+      const ctl = ctls.find((c) => c.entity === b.dataset.entity);
+      const st = this._state(b.dataset.entity);
+      b.title = ctl.name || (st && st.attributes.friendly_name) || b.dataset.entity;
+      b.classList.toggle("on", !!st && ["on", "unlocked", "open"].includes(st.state));
+      b.classList.toggle("na", !st || st.state === "unavailable");
+      const icon = b.firstElementChild;
+      if (icon.tagName === "HA-STATE-ICON") {
+        icon.hass = this._hass;
+        icon.stateObj = st;
+      } else {
+        const fresh = this._entityIcon(ctl).getAttribute("icon");
+        if (icon.getAttribute("icon") !== fresh) icon.setAttribute("icon", fresh);
+      }
+    }
+  }
+
   // ---------- player ----------
 
   _usesWebrtc() {
@@ -531,6 +687,7 @@ class NeolinkCameraCard extends HTMLElement {
     this._stop();
     this._active = entity;
     this._last = entity;
+    this._padOpen = false;
     this._playing = false;
     const token = (this._token = (this._token || 0) + 1);
     let el;
@@ -736,7 +893,7 @@ class NeolinkCameraCardEditor extends HTMLElement {
   }
 
   _schema() {
-    const filter = { domain: "camera", integration: PLATFORM };
+    const filter = { domain: "camera" };
     return [
       { name: "cameras", selector: { entity: { multiple: true, filter } } },
       { name: "autoplay", selector: { entity: { filter } } },
