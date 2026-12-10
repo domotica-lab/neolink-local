@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.16
+
+Nuova card per guardare le telecamere, una alla volta.
+
+- **Card `custom:neolink-camera-card`** (integrazione Neolink Local): in alto
+  un visore grande, sotto una striscia di miniature. Tocchi una telecamera e
+  parte in alta qualità; quella che stavi guardando si chiude subito, così sul
+  Wi-Fi passa un solo video alla volta (più flussi insieme fanno perdere
+  pacchetti alle camere a batteria). Le miniature sono l'ultima immagine
+  salvata e non svegliano le camere. Su ogni telecamera: batteria (con
+  ricarica) e stato collegata / in standby. Il video si ferma da solo quando
+  chiudi il popup o cambi scheda. La card è caricata dall'integrazione: basta
+  aggiungere `type: custom:neolink-camera-card` alla dashboard.
+- L'add-on non cambia (stessa immagine della 1.0.15).
+
 ## 1.0.15
 
 Immagine pulita anche quando il Wi-Fi perde pacchetti.

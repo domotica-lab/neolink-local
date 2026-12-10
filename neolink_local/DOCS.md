@@ -106,6 +106,39 @@ L'integrazione legge lo stato dall'add-on ogni 10 secondi tramite un'interfaccia
 locale (porta 8559) raggiungibile **solo da questo Home Assistant**: non sveglia
 le camere e non è visibile dal resto della rete.
 
+### Card delle telecamere
+
+L'integrazione porta con sé una card per la dashboard, già caricata: non serve
+aggiungere risorse. In alto c'è un visore grande, sotto una striscia di
+miniature. Tocchi una miniatura e parte quella telecamera; **la precedente si
+chiude prima**, così il Wi-Fi porta un solo video alla volta. Le miniature sono
+l'ultima immagine salvata dall'add-on e non svegliano le camere. Su ogni
+telecamera vedi batteria (con l'icona di ricarica) e un pallino: verde =
+collegata, grigio = in standby, rosso = non disponibile.
+
+```yaml
+type: custom:neolink-camera-card
+```
+
+Basta questo: trova da sola tutte le camere Neolink Local con i loro sensori.
+Il video si ferma quando chiudi il popup, cambi scheda o premi ✕.
+
+Opzioni facoltative:
+
+```yaml
+type: custom:neolink-camera-card
+cameras:              # quali camere e in che ordine (predefinito: tutte)
+  - camera.portone
+  - camera.giardino
+autoplay: camera.portone  # parte da sola quando apri la card
+muted: true               # audio spento all'avvio (predefinito)
+player: auto              # auto | webrtc | native
+```
+
+Con `player: auto` usa la card **WebRTC Camera** (AlexxIT) in modalità MSE se è
+installata, altrimenti il player di Home Assistant. Il flusso riprodotto è quello
+scelto nelle opzioni dell'integrazione (predefinito *main*).
+
 ## Usare gli stream senza l'integrazione
 
 ```

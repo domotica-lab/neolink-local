@@ -191,3 +191,26 @@ async def test_battery_entities_appear_after_first_reading(hass: HomeAssistant, 
     assert bat.attributes["adapter"] == "solarPanel"
     assert bat.attributes["updated_at"].startswith("2026-")
     assert hass.states.get("binary_sensor.giardino_charging").state == STATE_ON
+
+
+async def test_card_is_served_and_loaded_on_dashboards(hass: HomeAssistant):
+    from unittest.mock import patch
+
+    from homeassistant.setup import async_setup_component
+
+    from custom_components.neolink_local import CARD_FILE
+    from custom_components.neolink_local.const import CARD_URL
+
+    assert CARD_FILE.is_file()
+    assert await async_setup_component(hass, "http", {})
+    hass.config.components.add("frontend")
+    with patch("homeassistant.components.frontend.add_extra_js_url") as add_js:
+        assert await async_setup_component(hass, DOMAIN, {})
+    url = add_js.call_args.args[1]
+    assert url.startswith(f"{CARD_URL}?v=")
+
+
+async def test_no_card_without_frontend(hass: HomeAssistant):
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, DOMAIN, {})

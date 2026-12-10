@@ -7,6 +7,7 @@ Crea in Home Assistant le telecamere servite dall'add-on **Neolink Local**.
 - Sensori: *Collegata*, *Spettatori*, *Ultima immagine*, *Batteria* e *In carica* (letti solo mentre la camera è già sveglia; compaiono dopo la prima apertura).
 - Camere aggiunte o tolte nell'add-on compaiono o spariscono da sole.
 - Opzione per scegliere lo stream riprodotto: main, sub o extern.
+- Card per la dashboard `custom:neolink-camera-card`, caricata in automatico: un visore e una striscia di miniature, una sola telecamera in riproduzione alla volta (vedi la documentazione dell'add-on).
 
 ## Installazione
 
