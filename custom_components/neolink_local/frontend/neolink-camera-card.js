@@ -21,7 +21,7 @@
  *   player: auto               # auto | webrtc | native
  */
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const PLATFORM = "neolink_local";
 
 const STRINGS = {
@@ -30,7 +30,7 @@ const STRINGS = {
     awake: "Collegata",
     asleep: "In standby",
     unavailable: "Non disponibile",
-    live: "LIVE",
+    live: "Live",
     noImage: "Nessuna immagine",
     stop: "Chiudi",
     mute: "Audio",
@@ -43,7 +43,7 @@ const STRINGS = {
     awake: "Connected",
     asleep: "Standby",
     unavailable: "Unavailable",
-    live: "LIVE",
+    live: "Live",
     noImage: "No image yet",
     stop: "Close",
     mute: "Audio",
@@ -56,136 +56,129 @@ const STRINGS = {
 const STYLE = `
   :host { display: block; }
   [hidden] { display: none !important; }
-  ha-card {
-    overflow: hidden;
-    padding: 14px;
-  }
+  ha-card { overflow: hidden; }
+
+  /* ---- viewer: edge to edge at the top of the card, like a picture card ---- */
   .viewer {
     position: relative;
     aspect-ratio: 16 / 9;
-    border-radius: 18px;
-    overflow: hidden;
-    background: var(--secondary-background-color, #1f1f22);
+    background: var(--secondary-background-color);
     isolation: isolate;
   }
-  .viewer.live { background: #000; }
-  .viewer:fullscreen { border-radius: 0; }
+  .viewer.active { background: #000; }
   .player, .player > * {
     position: absolute; inset: 0; width: 100%; height: 100%;
   }
   .player video { object-fit: cover; }
-
-  /* empty / loading */
   .empty {
     position: absolute; inset: 0; z-index: 1;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 8px; color: var(--secondary-text-color); font-size: 14px; letter-spacing: 0.01em;
+    gap: 8px; color: var(--secondary-text-color);
+    font-size: var(--ha-font-size-m, 14px);
   }
-  .empty ha-icon { --mdc-icon-size: 30px; opacity: 0.45; }
+  .empty > ha-icon { --mdc-icon-size: 40px; color: var(--disabled-text-color, #8a8a8a); }
   .empty .poster {
     position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; filter: blur(6px) brightness(0.7); transform: scale(1.04);
+    object-fit: cover; filter: blur(8px) brightness(0.6); transform: scale(1.05);
   }
-  .empty .loading { position: relative; color: rgba(255,255,255,0.9); }
+  .empty .loading { position: relative; color: #fff; }
   .spinner {
-    position: relative; width: 26px; height: 26px; border-radius: 50%;
-    border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+    position: relative; width: 28px; height: 28px; border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.3); border-top-color: #fff;
     animation: spin 0.9s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* frosted overlays on the video */
-  .glass {
-    background: rgba(20, 20, 22, 0.38);
-    -webkit-backdrop-filter: blur(12px) saturate(1.4);
-    backdrop-filter: blur(12px) saturate(1.4);
-    color: #fff;
+  /* ---- toolbar under the video (the only controls) ---- */
+  .toolbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 4px 8px 16px;
+    border-bottom: 1px solid var(--divider-color);
   }
-  .chip {
-    position: absolute; top: 12px; left: 12px; z-index: 2;
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 5px 11px 5px 9px; border-radius: 999px;
-    font-size: 13px; font-weight: 500; pointer-events: none;
+  .toolbar .icon-wrap {
+    width: 36px; height: 36px; border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.2);
+    color: var(--primary-color);
   }
-  .chip .sep { opacity: 0.5; }
-  .controls {
-    position: absolute; top: 12px; right: 12px; z-index: 2;
-    display: flex; gap: 6px;
-    opacity: 0; transition: opacity 0.25s;
+  .toolbar .icon-wrap ha-icon { --mdc-icon-size: 20px; }
+  .toolbar .icon-wrap.off {
+    background: rgba(var(--rgb-disabled-color, 189, 189, 189), 0.2);
+    color: var(--disabled-text-color, #8a8a8a);
   }
-  .viewer:hover .controls, .controls:focus-within { opacity: 1; }
-  @media (hover: none) { .controls { opacity: 1; } }
-  button.icon {
-    all: unset; cursor: pointer; pointer-events: auto;
-    width: 32px; height: 32px; border-radius: 50%;
-    display: inline-flex; align-items: center; justify-content: center;
-    transition: background 0.2s;
+  .toolbar .info { flex: 1; min-width: 0; }
+  .toolbar .name {
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  button.icon:hover { background: rgba(20, 20, 22, 0.6); }
-  button.icon ha-icon { --mdc-icon-size: 18px; }
+  .toolbar .state {
+    display: flex; align-items: center; gap: 6px;
+    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color);
+    white-space: nowrap;
+  }
+  .toolbar .actions { display: flex; flex: none; }
+  .toolbar ha-icon-button { color: var(--secondary-text-color); }
+  .live-tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    color: var(--error-color, #db4437); font-weight: var(--ha-font-weight-medium, 500);
+  }
+  .live-tag::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+    animation: blink 2s ease-in-out infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.35; } }
 
-  .dot {
-    width: 7px; height: 7px; border-radius: 50%; flex: none;
-    background: #a1a1a6;
-  }
-  .dot.on { background: #30d158; }
-  .dot.na { background: #ff453a; }
-  .bat { display: inline-flex; align-items: center; gap: 1px; font-variant-numeric: tabular-nums; }
-  .bat ha-icon { --mdc-icon-size: 12px; }
-  .bat.low { color: #ff9f0a; }
-  .bat.critical { color: #ff453a; }
+  .bat { display: inline-flex; align-items: center; gap: 2px; }
+  .bat ha-icon { --mdc-icon-size: 14px; }
+  .bat.low { color: var(--warning-color, #ffa600); }
+  .bat.critical { color: var(--error-color, #db4437); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none;
+    background: var(--disabled-text-color, #8a8a8a); }
+  .dot.on { background: var(--success-color, #43a047); }
+  .dot.na { background: var(--error-color, #db4437); }
 
-  /* gallery strip */
+  /* ---- camera strip ---- */
   .strip {
-    display: flex; gap: 12px; margin: 10px -5px 0; padding: 5px;
-    overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 5px;
+    display: flex; gap: 8px; padding: 12px 16px 16px;
+    overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px;
     scrollbar-width: none;
   }
   .strip::-webkit-scrollbar { display: none; }
   .tile {
     all: unset; cursor: pointer; flex: none;
-    width: calc((100% - 36px) / 4); min-width: 112px;
-    display: flex; flex-direction: column; gap: 7px;
+    width: calc((100% - 24px) / 4); min-width: 112px;
+    display: flex; flex-direction: column; gap: 6px;
     scroll-snap-align: start;
   }
   .thumb {
-    position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
-    background: var(--secondary-background-color, #1f1f22);
-    opacity: 0.62; transition: opacity 0.2s, box-shadow 0.2s;
+    position: relative; aspect-ratio: 16 / 9; overflow: hidden;
+    border-radius: calc(var(--ha-card-border-radius, 12px) * 0.66);
+    background: var(--secondary-background-color);
   }
-  .tile:hover .thumb, .tile.active .thumb { opacity: 1; }
-  .tile.active .thumb {
-    box-shadow: 0 0 0 2px var(--card-background-color, #1c1c1c), 0 0 0 4px var(--primary-color);
+  .thumb::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    border: 2px solid transparent; pointer-events: none; transition: border-color 0.2s;
   }
-  .tile:focus-visible .thumb { opacity: 1; box-shadow: 0 0 0 2px var(--primary-color); }
-  .tile.unavailable .thumb { opacity: 0.3; }
+  .tile.active .thumb::after, .tile:focus-visible .thumb::after { border-color: var(--primary-color); }
+  .tile.unavailable .thumb { opacity: 0.4; }
   .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .thumb .placeholder {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    color: var(--secondary-text-color);
+    color: var(--disabled-text-color, #8a8a8a);
   }
-  .thumb .placeholder ha-icon { --mdc-icon-size: 20px; opacity: 0.45; }
-  .thumb .live {
-    position: absolute; top: 7px; left: 7px;
-    width: 8px; height: 8px; border-radius: 50%; background: #ff453a;
-    box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.6); animation: pulse 1.8s infinite;
+  .thumb .placeholder ha-icon { --mdc-icon-size: 22px; }
+  .caption { display: flex; flex-direction: column; gap: 1px; padding: 0 2px; }
+  .caption .line {
+    display: flex; align-items: center; gap: 6px;
+    font-size: var(--ha-font-size-m, 14px); color: var(--primary-text-color);
   }
-  @keyframes pulse {
-    0% { box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.55); }
-    70% { box-shadow: 0 0 0 7px rgba(255, 69, 58, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(255, 69, 58, 0); }
-  }
-  .caption {
-    display: flex; align-items: center; gap: 6px; padding: 0 2px;
-    font-size: 13px; color: var(--secondary-text-color);
-    transition: color 0.2s;
-  }
-  .tile:hover .caption, .tile.active .caption { color: var(--primary-text-color); }
-  .tile.active .caption .name { font-weight: 600; }
+  .tile.active .caption .line { font-weight: var(--ha-font-weight-medium, 500); color: var(--primary-color); }
   .caption .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .caption .bat { font-size: 11px; color: var(--secondary-text-color); }
-  .caption .bat.low { color: #ff9f0a; }
-  .caption .bat.critical { color: #ff453a; }
+  .caption .sub {
+    min-height: 16px; padding-left: 14px;
+    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color);
+  }
   .message { padding: 16px; color: var(--secondary-text-color); }
 `;
 
@@ -338,10 +331,13 @@ class NeolinkCameraCard extends HTMLElement {
     if (!s || isNaN(parseFloat(s.state))) return "";
     const v = Math.round(parseFloat(s.state));
     const charging = this._state(cam.charging);
-    const bolt =
-      charging && charging.state === "on" ? `<ha-icon icon="mdi:lightning-bolt"></ha-icon>` : "";
+    const isCharging = charging && charging.state === "on";
+    const step = Math.min(90, Math.max(10, Math.round(v / 10) * 10));
+    let icon = v >= 95 ? "mdi:battery" : `mdi:battery-${step}`;
+    if (isCharging) icon = v >= 95 ? "mdi:battery-charging-100" : `mdi:battery-charging-${step}`;
+    else if (v < 10) icon = "mdi:battery-alert-variant-outline";
     const cls = v < 15 ? "critical" : v < 30 ? "low" : "";
-    return `<span class="bat ${cls}">${bolt}${v}%</span>`;
+    return `<span class="bat ${cls}"><ha-icon icon="${icon}"></ha-icon>${v}%</span>`;
   }
 
   _thumbUrl(cam) {
@@ -371,13 +367,17 @@ class NeolinkCameraCard extends HTMLElement {
         <div class="viewer">
           <div class="player"></div>
           <div class="empty"></div>
-          <div class="chip glass" hidden>
-            <span class="dot"></span><span class="title"></span><span class="chip-bat"></span>
+        </div>
+        <div class="toolbar" hidden>
+          <div class="icon-wrap"><ha-icon icon="mdi:cctv"></ha-icon></div>
+          <div class="info">
+            <div class="name"></div>
+            <div class="state"></div>
           </div>
-          <div class="controls" hidden>
-            <button class="icon glass mute" title="${this._t("mute")}"><ha-icon></ha-icon></button>
-            <button class="icon glass full" title="${this._t("fullscreen")}"><ha-icon icon="mdi:arrow-expand"></ha-icon></button>
-            <button class="icon glass close" title="${this._t("stop")}"><ha-icon icon="mdi:close"></ha-icon></button>
+          <div class="actions">
+            <ha-icon-button class="mute" label="${this._t("mute")}"><ha-icon></ha-icon></ha-icon-button>
+            <ha-icon-button class="full" label="${this._t("fullscreen")}"><ha-icon icon="mdi:fullscreen"></ha-icon></ha-icon-button>
+            <ha-icon-button class="close" label="${this._t("stop")}"><ha-icon icon="mdi:close"></ha-icon></ha-icon-button>
           </div>
         </div>
         <div class="strip"></div>
@@ -395,9 +395,11 @@ class NeolinkCameraCard extends HTMLElement {
         <div class="thumb">
           <div class="placeholder" title="${this._t("noImage")}"><ha-icon icon="mdi:cctv"></ha-icon></div>
           <img alt="" hidden>
-          <span class="live" hidden title="${this._t("live")}"></span>
         </div>
-        <div class="caption"><span class="dot"></span><span class="name"></span><span class="tbat"></span></div>`;
+        <div class="caption">
+          <div class="line"><span class="dot"></span><span class="name"></span></div>
+          <div class="sub tbat"></div>
+        </div>`;
       const img = tile.querySelector("img");
       img.addEventListener("load", () => {
         img.hidden = false;
@@ -436,7 +438,6 @@ class NeolinkCameraCard extends HTMLElement {
       dot.className = `dot ${status}`;
       dot.title = this._t(status === "on" ? "awake" : status === "off" ? "asleep" : "unavailable");
       tile.querySelector(".tbat").innerHTML = this._batteryHtml(cam);
-      tile.querySelector(".live").hidden = cam.entity !== this._active;
       const url = this._thumbUrl(cam);
       const img = tile.querySelector("img");
       if (url && img.dataset.src !== url) {
@@ -451,25 +452,25 @@ class NeolinkCameraCard extends HTMLElement {
     const root = this.shadowRoot;
     const cam = cams.find((c) => c.entity === this._active);
     const viewer = root.querySelector(".viewer");
-    const chip = root.querySelector(".chip");
-    const controls = root.querySelector(".controls");
+    const toolbar = root.querySelector(".toolbar");
     const empty = root.querySelector(".empty");
-    viewer.classList.toggle("live", !!cam);
+    viewer.classList.toggle("active", !!cam);
     if (!cam) {
-      chip.hidden = true;
-      controls.hidden = true;
+      toolbar.hidden = true;
       empty.hidden = false;
       empty.innerHTML = `<ha-icon icon="mdi:cctv"></ha-icon><span>${this._t("pick")}</span>`;
       return;
     }
-    chip.hidden = false;
-    controls.hidden = false;
+    toolbar.hidden = false;
     const status = this._status(cam);
-    chip.querySelector(".dot").className = `dot ${status}`;
-    chip.querySelector(".title").textContent = cam.name;
+    toolbar.querySelector(".icon-wrap").classList.toggle("off", status === "na");
+    toolbar.querySelector(".name").textContent = cam.name;
+    const label = this._playing
+      ? `<span class="live-tag">${this._t("live")}</span>`
+      : `<span>${this._t("loading")}</span>`;
     const bat = this._batteryHtml(cam);
-    chip.querySelector(".chip-bat").innerHTML = bat ? `<span class="sep">·</span> ${bat}` : "";
-    controls.querySelector(".mute ha-icon").setAttribute(
+    toolbar.querySelector(".state").innerHTML = `${label}${bat ? `<span>·</span>${bat}` : ""}`;
+    toolbar.querySelector(".mute ha-icon").setAttribute(
       "icon",
       this._muted ? "mdi:volume-off" : "mdi:volume-high"
     );
@@ -482,7 +483,7 @@ class NeolinkCameraCard extends HTMLElement {
       if (!empty.querySelector(".spinner")) {
         const url = this._thumbUrl(cam);
         empty.innerHTML = `${url ? `<img class="poster" src="${url}" alt="">` : ""}
-          <div class="spinner"></div><span class="loading">${this._t("loading")}</span>`;
+          <div class="spinner"></div>`;
       }
     }
   }
@@ -531,7 +532,10 @@ class NeolinkCameraCard extends HTMLElement {
         muted: this._muted,
         ui: false,
         background: false,
-        style: "video {object-fit: cover;}",
+        // Hide WebRTC Camera's own UI: the card's toolbar is the only one.
+        style:
+          "video {object-fit: cover;} video::-webkit-media-controls {display: none !important;}" +
+          " .mode, .status, .controls, .header {display: none !important;}",
       });
       el.hass = this._hass;
       return el;
@@ -571,15 +575,18 @@ class NeolinkCameraCard extends HTMLElement {
     const check = () => {
       if (token !== this._token) return;
       const v = this._video(el);
+      let playing = false;
       if (v) {
-        v.muted = this._muted;
-        if (v.readyState >= 2 && !v.paused) {
-          this._playing = true;
-          this._update();
-          return;
-        }
+        // The player may turn its native controls back on (e.g. on reconnect).
+        if (v.controls) v.controls = false;
+        if (v.muted !== this._muted) v.muted = this._muted;
+        playing = v.readyState >= 2 && !v.paused;
       }
-      setTimeout(check, 300);
+      if (playing !== this._playing) {
+        this._playing = playing;
+        this._update();
+      }
+      setTimeout(check, playing ? 1500 : 300);
     };
     check();
   }

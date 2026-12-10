@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.18
+
+Card delle telecamere ridisegnata nello stile di Home Assistant.
+
+- Il video occupa tutta la larghezza in cima alla card, come nelle card
+  immagine di Home Assistant, ed è pulito: niente barra di avanzamento, tempo,
+  pausa o scritta "MSE" del player (sono viste live).
+- Un'unica barra sotto il video, come una card Tile: nome, stato *Live* e
+  batteria, e i pulsanti audio, schermo intero e chiudi (non più doppi).
+- Miniature con nome e batteria su due righe, senza nomi troncati; colori,
+  icone della batteria e caratteri presi dal tema di Home Assistant.
+- L'add-on non cambia (stessa immagine della 1.0.15).
+
 ## 1.0.17
 
 - **Editor visuale per la card delle telecamere:** aggiungendo o modificando
