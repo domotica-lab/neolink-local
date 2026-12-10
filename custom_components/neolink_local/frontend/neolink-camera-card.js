@@ -28,12 +28,22 @@
  *   muted: true                # start muted (default)
  *   player: auto               # auto | webrtc | native
  *   mode: webrtc,mse           # WebRTC Camera modes, tried in order (default)
+ *   live_position: bottom-left # where the LIVE tag goes: top-left | top-center |
+ *   name_position: bottom-left # top-right | bottom-left | bottom-center |
+ *                              # bottom-right | hidden (also per camera)
  *   columns: auto              # thumbnails per row: auto (all on one row up to 3,
  *                              # 2 per row from 4) or 1-4
  */
 
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const PLATFORM = "neolink_local";
+
+const POSITIONS = [
+  "top-left", "top-center", "top-right",
+  "bottom-left", "bottom-center", "bottom-right", "hidden",
+];
+const DEFAULT_LIVE = "bottom-left";
+const DEFAULT_NAME = "bottom-left";
 
 const STRINGS = {
   it: {
@@ -67,10 +77,15 @@ const STRINGS = {
 };
 
 const STYLE = `
-  :host { display: block; --neolink-radius: 10px; }
+  :host { display: block; --neolink-radius: var(--ha-card-border-radius, 12px); }
   [hidden] { display: none !important; }
-  ha-card { overflow: hidden; }
-  .body { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+  /* No frame of its own: video and thumbnails use the full width, like
+     Camera Gallery Card; corners match the other cards. */
+  ha-card {
+    background: none !important; border: none !important; box-shadow: none !important;
+    overflow: visible;
+  }
+  .body { display: flex; flex-direction: column; gap: 10px; padding: 0; }
 
   /* ---- live viewer: a rounded picture inside the card ---- */
   .viewer {
@@ -122,18 +137,27 @@ const STYLE = `
     -webkit-backdrop-filter: blur(10px) saturate(140%);
     backdrop-filter: blur(10px) saturate(140%);
   }
+  /* Six anchor slots; the name, the live tag and the buttons sit in them. */
+  .slot {
+    position: absolute; z-index: 3; max-width: calc(100% - 20px);
+    display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+  }
+  .slot:empty { display: none; }
+  .slot.top-left, .slot.top-center, .slot.top-right { top: 10px; }
+  .slot.bottom-left, .slot.bottom-center, .slot.bottom-right { bottom: 10px; justify-content: flex-end; }
+  .slot.top-left, .slot.bottom-left { left: 10px; align-items: flex-start; }
+  .slot.top-right, .slot.bottom-right { right: 10px; align-items: flex-end; }
+  .slot.top-center, .slot.bottom-center {
+    left: 50%; transform: translateX(-50%); align-items: center; max-width: 60%;
+  }
   .pill {
-    position: absolute; z-index: 3; left: 10px; bottom: 10px;
-    max-width: calc(100% - 110px);
+    max-width: 100%;
     display: inline-flex; align-items: center;
     height: 30px; padding: 0 12px; box-sizing: border-box; border-radius: 15px;
     font-size: 14px; font-weight: 500; letter-spacing: 0.1px; white-space: nowrap;
   }
   .pill .pname { overflow: hidden; text-overflow: ellipsis; }
-  /* Live state just above the name, bottom-left: the top is where cameras
-     print their own clock. */
   .tag {
-    position: absolute; z-index: 3; bottom: 46px; left: 10px;
     display: inline-flex; align-items: center; gap: 6px;
     height: 24px; padding: 0 10px; box-sizing: border-box; border-radius: 12px;
     font-size: 11px; font-weight: 600; letter-spacing: 0.7px; text-transform: uppercase;
@@ -145,10 +169,7 @@ const STYLE = `
   .tag.live { background: rgba(219, 68, 55, 0.9); }
   .tag.live::before { background: #fff; animation: blink 2s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: 0.3; } }
-  .ctrls {
-    position: absolute; z-index: 3; right: 10px; bottom: 10px;
-    display: flex; gap: 8px;
-  }
+  .ctrls, .ents { display: flex; gap: 8px; pointer-events: auto; }
   .btn {
     all: unset; pointer-events: auto; cursor: pointer; box-sizing: border-box;
     width: 34px; height: 34px; border-radius: 50%;
@@ -164,10 +185,6 @@ const STYLE = `
   .btn.glass.flash { background: var(--primary-color); }
   .btn.na { opacity: 0.4; pointer-events: none; }
   .btn ha-state-icon { --mdc-icon-size: 19px; color: #fff; display: flex; }
-  .ents {
-    position: absolute; z-index: 3; top: 10px; right: 10px;
-    display: flex; gap: 8px;
-  }
   .pad {
     position: absolute; z-index: 3; left: 50%; top: 50%;
     width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%;
@@ -193,8 +210,9 @@ const STYLE = `
   .bat { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
   .bat.low { color: var(--warning-color, #ffa600); }
   .bat.critical { color: var(--error-color, #db4437); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none;
-    background: var(--disabled-text-color, #8a8a8a); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; box-sizing: border-box;
+    background: transparent; border: 1.5px solid var(--secondary-text-color); opacity: 0.8; }
+  .dot.on, .dot.na { border: none; opacity: 1; }
   .dot.on { background: var(--success-color, #43a047); }
   .dot.na { background: var(--error-color, #db4437); }
 
@@ -350,6 +368,8 @@ class NeolinkCameraCard extends HTMLElement {
             .map((x) => (typeof x === "string" ? { entity: x } : { ...x }))
             .filter((x) => x.entity),
           ptz: c.ptz === false ? null : { ...found.ptz, ...(c.ptz || {}) },
+          livePos: POSITIONS.includes(c.live_position) ? c.live_position : null,
+          namePos: POSITIONS.includes(c.name_position) ? c.name_position : null,
         };
       });
   }
@@ -390,6 +410,8 @@ class NeolinkCameraCard extends HTMLElement {
   _status(cam) {
     const camState = this._state(cam.entity);
     if (!camState || camState.state === "unavailable") return "na";
+    // The camera on screen is connected, whatever the sensor says (it lags).
+    if (cam.entity === this._active && this._playing) return "on";
     const conn = this._state(cam.connected);
     if (!conn) return "on"; // no connectivity sensor (e.g. a wired camera)
     return conn.state === "on" ? "on" : "off";
@@ -466,6 +488,7 @@ class NeolinkCameraCard extends HTMLElement {
       return;
     }
     const keep = this._player;
+    this._layoutKey = null;
     root.innerHTML = `
       <style>${STYLE}</style>
       <ha-card><div class="body">
@@ -473,6 +496,8 @@ class NeolinkCameraCard extends HTMLElement {
           <img class="still" alt="" hidden>
           <div class="player"></div>
           <div class="center"></div>
+          <div class="slot top-left"></div><div class="slot top-center"></div><div class="slot top-right"></div>
+          <div class="slot bottom-left"></div><div class="slot bottom-center"></div><div class="slot bottom-right"></div>
           <div class="tag glass"></div>
           <div class="ents"></div>
           <div class="pad" hidden>
@@ -616,6 +641,7 @@ class NeolinkCameraCard extends HTMLElement {
     if (!pad.hidden)
       for (const b of pad.querySelectorAll(".pbtn")) b.hidden = !this._state(active.ptz[b.dataset.dir]);
     this._updateControls(cam);
+    this._layout(cam);
     const mute = root.querySelector(".mute");
     mute.title = this._t("mute");
     mute.querySelector("ha-icon").setAttribute("icon", this._muted ? "mdi:volume-off" : "mdi:volume-high");
@@ -639,6 +665,38 @@ class NeolinkCameraCard extends HTMLElement {
           ? `<div class="retry glass" title="${this._t("play")}"><ha-icon icon="mdi:play"></ha-icon></div>`
           : "";
     }
+  }
+
+  /** Put the live tag, the name and the buttons in their slots. */
+  _layout(cam) {
+    const root = this.shadowRoot;
+    const pick = (own, global, def) =>
+      own || (POSITIONS.includes(global) ? global : def);
+    const live = pick(cam.livePos, this._config.live_position, DEFAULT_LIVE);
+    const name = pick(cam.namePos, this._config.name_position, DEFAULT_NAME);
+    const key = `${live}|${name}`;
+    if (this._layoutKey === key && root.querySelector(".slot .ents")) return;
+    this._layoutKey = key;
+    const tag = root.querySelector(".tag");
+    const pill = root.querySelector(".pill");
+    const ents = root.querySelector(".ents");
+    const ctrls = root.querySelector(".ctrls");
+    const slots = {};
+    for (const sl of root.querySelectorAll(".slot")) slots[sl.classList[1]] = [];
+    slots["top-right"].push(ents);
+    if (live !== "hidden") slots[live].push(tag);
+    if (name !== "hidden") slots[name].push(pill);
+    slots["bottom-right"].push(ctrls);
+    // Bottom slots grow upwards: keep the buttons at the very bottom.
+    for (const [pos, items] of Object.entries(slots)) {
+      const sl = root.querySelector(`.slot.${pos}`);
+      for (const el of items) sl.appendChild(el);
+    }
+    const viewer = root.querySelector(".viewer");
+    if (live === "hidden") viewer.appendChild(tag);
+    if (name === "hidden") viewer.appendChild(pill);
+    tag.style.display = live === "hidden" ? "none" : "";
+    pill.style.display = name === "hidden" ? "none" : "";
   }
 
   /** Entity buttons (floodlight, privacy, siren…) in the video's top-right corner. */
@@ -850,11 +908,23 @@ const EDITOR_LABELS = {
     player_native: "Player di Home Assistant",
     mode: "Modalità video (WebRTC Camera)",
     columns: "Miniature per riga",
-    columns_auto: "Automatico (fino a 3 in fila, poi 2 per riga)",
+    columns_auto: "Automatico",
     "mode_webrtc,mse": "WebRTC, se non va MSE (consigliato)",
     "mode_mse": "solo MSE",
     "mode_webrtc": "solo WebRTC",
     "mode_mse,webrtc": "MSE, se non va WebRTC",
+    live_position: "Posizione di LIVE",
+    name_position: "Posizione del nome",
+    pos_default: "Come le altre telecamere",
+    "pos_top-left": "In alto a sinistra",
+    "pos_top-center": "In alto al centro",
+    "pos_top-right": "In alto a destra",
+    "pos_bottom-left": "In basso a sinistra",
+    "pos_bottom-center": "In basso al centro",
+    "pos_bottom-right": "In basso a destra",
+    pos_hidden: "Nascosto",
+    name: "Nome",
+    controls: "Pulsanti sul video (luce, privacy, sirena…)",
   },
   en: {
     cameras: "Cameras (empty = all, in the chosen order)",
@@ -866,11 +936,23 @@ const EDITOR_LABELS = {
     player_native: "Home Assistant player",
     mode: "Video mode (WebRTC Camera)",
     columns: "Thumbnails per row",
-    columns_auto: "Automatic (up to 3 in a row, then 2 per row)",
+    columns_auto: "Automatic",
     "mode_webrtc,mse": "WebRTC, fall back to MSE (recommended)",
     "mode_mse": "MSE only",
     "mode_webrtc": "WebRTC only",
     "mode_mse,webrtc": "MSE, fall back to WebRTC",
+    live_position: "LIVE position",
+    name_position: "Name position",
+    pos_default: "Same as the other cameras",
+    "pos_top-left": "Top left",
+    "pos_top-center": "Top center",
+    "pos_top-right": "Top right",
+    "pos_bottom-left": "Bottom left",
+    "pos_bottom-center": "Bottom center",
+    "pos_bottom-right": "Bottom right",
+    pos_hidden: "Hidden",
+    name: "Name",
+    controls: "Buttons on the video (light, privacy, siren…)",
   },
 };
 
@@ -900,6 +982,45 @@ class NeolinkCameraCardEditor extends HTMLElement {
   _l(key) {
     const lang = (this._hass && this._hass.language) || "en";
     return (EDITOR_LABELS[lang.slice(0, 2)] || EDITOR_LABELS.en)[key];
+  }
+
+  _posSelector(withDefault) {
+    const values = withDefault ? ["default", ...POSITIONS] : POSITIONS;
+    return {
+      select: {
+        mode: "dropdown",
+        options: values.map((v) => ({ value: v, label: this._l(`pos_${v}`) })),
+      },
+    };
+  }
+
+  /** One collapsible section per chosen camera. */
+  _cameraSections() {
+    const list = (this._config.cameras || []).map((x) => (typeof x === "string" ? { entity: x } : x));
+    return list
+      .filter((c) => c && c.entity)
+      .map((c) => {
+        const st = this._hass && this._hass.states[c.entity];
+        const title = c.name || (st && st.attributes.friendly_name) || c.entity;
+        return {
+          type: "expandable",
+          name: `cam_${c.entity}`,
+          title,
+          icon: "mdi:cctv",
+          schema: [
+            { name: "name", selector: { text: {} } },
+            {
+              type: "grid",
+              name: "",
+              schema: [
+                { name: "live_position", selector: this._posSelector(true) },
+                { name: "name_position", selector: this._posSelector(true) },
+              ],
+            },
+            { name: "controls", selector: { entity: { multiple: true } } },
+          ],
+        };
+      });
   }
 
   _schema() {
@@ -948,22 +1069,38 @@ class NeolinkCameraCardEditor extends HTMLElement {
               },
             },
           },
+          { name: "live_position", selector: this._posSelector(false) },
+          { name: "name_position", selector: this._posSelector(false) },
         ],
       },
+      ...this._cameraSections(),
     ];
   }
 
   /** The form only edits entity ids; keep any per-camera overrides. */
   _formData() {
     const c = this._config;
-    return {
+    const data = {
       cameras: (c.cameras || []).map((x) => (typeof x === "string" ? x : x.entity)).filter(Boolean),
       autoplay: c.autoplay || "",
       muted: c.muted !== false,
       player: c.player || "auto",
       mode: c.mode || "webrtc,mse",
       columns: parseInt(c.columns, 10) ? String(parseInt(c.columns, 10)) : "auto",
+      live_position: POSITIONS.includes(c.live_position) ? c.live_position : DEFAULT_LIVE,
+      name_position: POSITIONS.includes(c.name_position) ? c.name_position : DEFAULT_NAME,
     };
+    for (const x of c.cameras || []) {
+      const cam = typeof x === "string" ? { entity: x } : x;
+      if (!cam || !cam.entity) continue;
+      data[`cam_${cam.entity}`] = {
+        name: cam.name || "",
+        live_position: cam.live_position || "default",
+        name_position: cam.name_position || "default",
+        controls: (cam.controls || []).map((k) => (typeof k === "string" ? k : k.entity)),
+      };
+    }
+    return data;
   }
 
   async _render() {
@@ -997,7 +1134,25 @@ class NeolinkCameraCardEditor extends HTMLElement {
       if (x && typeof x === "object" && x.entity) byEntity[x.entity] = x;
     }
     const config = { ...old, type: old.type || "custom:neolink-camera-card" };
-    const cams = (value.cameras || []).map((id) => byEntity[id] || id);
+    const cams = (value.cameras || []).map((id) => {
+      const cam = { ...(byEntity[id] || {}), entity: id };
+      const sec = value[`cam_${id}`];
+      if (sec) {
+        if (sec.name) cam.name = sec.name;
+        else delete cam.name;
+        for (const k of ["live_position", "name_position"]) {
+          if (sec[k] && sec[k] !== "default") cam[k] = sec[k];
+          else delete cam[k];
+        }
+        // Keep per-button options (icon, name) of buttons still chosen.
+        const old = {};
+        for (const k of cam.controls || []) if (k && typeof k === "object") old[k.entity] = k;
+        const ctl = (sec.controls || []).map((e) => old[e] || e);
+        if (ctl.length) cam.controls = ctl;
+        else delete cam.controls;
+      }
+      return Object.keys(cam).length === 1 ? id : cam;
+    });
     if (cams.length) config.cameras = cams;
     else delete config.cameras;
     if (value.autoplay) config.autoplay = value.autoplay;
@@ -1010,6 +1165,10 @@ class NeolinkCameraCardEditor extends HTMLElement {
     else delete config.mode;
     if (parseInt(value.columns, 10)) config.columns = parseInt(value.columns, 10);
     else delete config.columns;
+    for (const [k, def] of [["live_position", DEFAULT_LIVE], ["name_position", DEFAULT_NAME]]) {
+      if (value[k] && value[k] !== def) config[k] = value[k];
+      else delete config[k];
+    }
     this._config = config;
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })
