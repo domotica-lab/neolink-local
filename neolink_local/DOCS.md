@@ -121,6 +121,8 @@ type: custom:neolink-camera-card
 ```
 
 Basta questo: trova da sola tutte le camere Neolink Local con i loro sensori.
+Puoi anche aggiungerla senza YAML: **Modifica plancia → Aggiungi scheda →
+Neolink Camera Card**; le opzioni qui sotto si impostano dall'editor visuale.
 Il video si ferma quando chiudi il popup, cambi scheda o premi ✕.
 
 Opzioni facoltative:

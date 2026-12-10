@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.17
+
+- **Editor visuale per la card delle telecamere:** aggiungendo o modificando
+  la *Neolink Camera Card* dalla dashboard compare un modulo al posto dello
+  YAML. Scegli le telecamere (e il loro ordine) da un elenco, quale far partire
+  da sola all'apertura, l'audio all'avvio e il player. La card compare anche
+  nell'elenco *Aggiungi scheda* con l'anteprima.
+- L'add-on non cambia (stessa immagine della 1.0.15).
+
 ## 1.0.16
 
 Nuova card per guardare le telecamere, una alla volta.

@@ -21,7 +21,7 @@
  *   player: auto               # auto | webrtc | native
  */
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const PLATFORM = "neolink_local";
 
 const STRINGS = {
@@ -208,6 +208,10 @@ class NeolinkCameraCard extends HTMLElement {
 
   static getStubConfig() {
     return {};
+  }
+
+  static getConfigElement() {
+    return document.createElement("neolink-camera-card-editor");
   }
 
   setConfig(config) {
@@ -629,6 +633,144 @@ class NeolinkCameraCard extends HTMLElement {
   }
 }
 
+const EDITOR_LABELS = {
+  it: {
+    cameras: "Telecamere (vuoto = tutte, nell'ordine scelto)",
+    autoplay: "Avvia da sola all'apertura",
+    muted: "Audio spento all'avvio",
+    player: "Player",
+    player_auto: "Automatico (WebRTC Camera se installata)",
+    player_webrtc: "WebRTC Camera (MSE)",
+    player_native: "Player di Home Assistant",
+  },
+  en: {
+    cameras: "Cameras (empty = all, in the chosen order)",
+    autoplay: "Start automatically when shown",
+    muted: "Start muted",
+    player: "Player",
+    player_auto: "Automatic (WebRTC Camera if installed)",
+    player_webrtc: "WebRTC Camera (MSE)",
+    player_native: "Home Assistant player",
+  },
+};
+
+/** Visual editor: an ha-form over the card's options. */
+class NeolinkCameraCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this._config = {};
+    this._hass = null;
+  }
+
+  setConfig(config) {
+    this._config = { ...(config || {}) };
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._form) this._form.hass = hass;
+    else this._render();
+  }
+
+  connectedCallback() {
+    this._render();
+  }
+
+  _l(key) {
+    const lang = (this._hass && this._hass.language) || "en";
+    return (EDITOR_LABELS[lang.slice(0, 2)] || EDITOR_LABELS.en)[key];
+  }
+
+  _schema() {
+    const filter = { domain: "camera", integration: PLATFORM };
+    return [
+      { name: "cameras", selector: { entity: { multiple: true, filter } } },
+      { name: "autoplay", selector: { entity: { filter } } },
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          { name: "muted", selector: { boolean: {} } },
+          {
+            name: "player",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: ["auto", "webrtc", "native"].map((v) => ({
+                  value: v,
+                  label: this._l(`player_${v}`),
+                })),
+              },
+            },
+          },
+        ],
+      },
+    ];
+  }
+
+  /** The form only edits entity ids; keep any per-camera overrides. */
+  _formData() {
+    const c = this._config;
+    return {
+      cameras: (c.cameras || []).map((x) => (typeof x === "string" ? x : x.entity)).filter(Boolean),
+      autoplay: c.autoplay || "",
+      muted: c.muted !== false,
+      player: c.player || "auto",
+    };
+  }
+
+  async _render() {
+    if (!this._hass || !this.isConnected) return;
+    if (!customElements.get("ha-form")) {
+      // ha-form is lazy-loaded: creating a built-in card's editor loads it.
+      try {
+        const helpers = await window.loadCardHelpers();
+        const card = await helpers.createCardElement({ type: "entities", entities: [] });
+        if (card.constructor.getConfigElement) await card.constructor.getConfigElement();
+      } catch (e) {
+        /* ignore: the form shows once ha-form is defined */
+      }
+      await customElements.whenDefined("ha-form");
+    }
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (field) => this._l(field.name) || field.name;
+      this._form.addEventListener("value-changed", (ev) => this._changed(ev.detail.value));
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = this._schema();
+    this._form.data = this._formData();
+  }
+
+  _changed(value) {
+    const old = this._config;
+    const byEntity = {};
+    for (const x of old.cameras || []) {
+      if (x && typeof x === "object" && x.entity) byEntity[x.entity] = x;
+    }
+    const config = { ...old, type: old.type || "custom:neolink-camera-card" };
+    const cams = (value.cameras || []).map((id) => byEntity[id] || id);
+    if (cams.length) config.cameras = cams;
+    else delete config.cameras;
+    if (value.autoplay) config.autoplay = value.autoplay;
+    else delete config.autoplay;
+    if (value.muted === false) config.muted = false;
+    else delete config.muted;
+    if (value.player && value.player !== "auto") config.player = value.player;
+    else delete config.player;
+    this._config = config;
+    this.dispatchEvent(
+      new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })
+    );
+  }
+}
+
+if (!customElements.get("neolink-camera-card-editor")) {
+  customElements.define("neolink-camera-card-editor", NeolinkCameraCardEditor);
+}
+
 if (!customElements.get("neolink-camera-card")) {
   customElements.define("neolink-camera-card", NeolinkCameraCard);
   window.customCards = window.customCards || [];
@@ -636,7 +778,7 @@ if (!customElements.get("neolink-camera-card")) {
     type: "neolink-camera-card",
     name: "Neolink Camera Card",
     description: "Reolink cameras from Neolink Local: one live player, thumbnails that never wake a camera.",
-    preview: false,
+    preview: true,
   });
   console.info(`%c NEOLINK-CAMERA-CARD %c ${VERSION} `, "color:white;background:#0a84ff", "");
 }
