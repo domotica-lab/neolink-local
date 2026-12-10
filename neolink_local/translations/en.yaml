@@ -161,6 +161,9 @@ configuration:
       strict:
         name: Strict mode
         description: Close the stream if the camera sends unexpected data instead of trying to carry on. Leave off.
+      freeze_on_loss:
+        name: Freeze on packet loss
+        description: After lost video packets are skipped, hold the last good picture until the next keyframe instead of showing smeared or blocky frames. A short freeze instead of a damaged image.
       update_time:
         name: Sync clock
         description: Set the camera's clock to Home Assistant's time on every connection. Useful if the on-screen date is wrong.

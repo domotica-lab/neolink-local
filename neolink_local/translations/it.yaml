@@ -188,6 +188,13 @@ configuration:
         description: >-
           Chiude lo stream se la camera invia dati inattesi invece di provare a
           proseguire. Lascia spento.
+      freeze_on_loss:
+        name: Blocca immagine su perdita
+        description: >-
+          Quando dei pacchetti video persi vengono saltati, tiene ferma l'ultima
+          immagine buona fino al fotogramma chiave successivo, invece di mostrare
+          immagini spalmate o a blocchi. Un breve fermo immagine al posto di
+          un'immagine rovinata.
       update_time:
         name: Sincronizza orologio
         description: >-

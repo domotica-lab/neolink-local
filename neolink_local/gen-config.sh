@@ -122,7 +122,7 @@ for ((i=0; i<n_cams; i++)); do
     v="$(aj "$k")"; [ -n "$v" ] && printf '%s = %s\n' "$k" "$(tomlstr "$v")"
   done
   # boolean advanced scalars (emitted as true/false)
-  for k in strict update_time use_splash debug enabled; do
+  for k in strict freeze_on_loss update_time use_splash debug enabled; do
     v="$(aj "$k")"; [ -n "$v" ] && printf '%s = %s\n' "$k" "$v"
   done
 

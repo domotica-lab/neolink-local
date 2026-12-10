@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.15
+
+Immagine pulita anche quando il Wi-Fi perde pacchetti.
+
+- **Nuova opzione `freeze_on_loss`** (per camera, spenta di default): quando
+  un pacchetto video perso viene saltato, invece di mostrare l'immagine
+  spalmata o a blocchi fino al fotogramma chiave successivo, l'add-on tiene
+  ferma l'ultima immagine buona e riparte dal fotogramma completo successivo,
+  come fa l'app Reolink. L'audio continua. Nel registro, una riga al minuto
+  `freeze_on_loss: last minute held the picture …` dice quante volte e per
+  quanto l'immagine è rimasta ferma.
+- Consiglio: con `freeze_on_loss: true` prova `udp_gap_skip_ms: 1000`, così i
+  fermi immagine durano meno.
+
 ## 1.0.14
 
 Revisione dell'affidabilità: una camera che va in errore ora si riprende da

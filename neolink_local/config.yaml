@@ -1,6 +1,6 @@
 name: Neolink Local
 slug: neolink_local
-version: "1.0.14"
+version: "1.0.15"
 description: Telecamere Reolink (anche a batteria e P2P) in Home Assistant come stream RTSP locali, senza cloud.
 url: https://github.com/domotica-lab/neolink-local
 arch:
@@ -72,6 +72,7 @@ schema:
       buffer_duration: int(1,15000)?
       max_encryption: list(none|bcencrypt|aes)?
       strict: bool?
+      freeze_on_loss: bool?
       update_time: bool?
       max_discovery_retries: int?
       use_splash: bool?
