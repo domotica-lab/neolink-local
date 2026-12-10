@@ -28,7 +28,8 @@
  *   muted: true                # start muted (default)
  *   player: auto               # auto | webrtc | native
  *   mode: webrtc,mse           # WebRTC Camera modes, tried in order (default)
- *   columns: 2                 # thumbnails per row (1-4, default 2)
+ *   columns: auto              # thumbnails per row: auto (all on one row up to 3,
+ *                              # 2 per row from 4) or 1-4
  */
 
 const VERSION = "1.6.0";
@@ -229,6 +230,9 @@ const STYLE = `
     display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
     font-size: var(--ha-font-size-s, 13px); color: var(--primary-text-color);
   }
+  :host([dense]) .caption { gap: 5px; padding: 0 8px; font-size: 12px; }
+  :host([dense]) .caption .tbat { font-size: 11px; }
+  :host([dense]) .strip { gap: 8px; }
   .tile.active .caption { font-weight: var(--ha-font-weight-medium, 500); }
   .caption .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .caption .tbat { flex: none; color: var(--secondary-text-color); font-size: 12px; }
@@ -261,9 +265,7 @@ class NeolinkCameraCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = { muted: true, player: "auto", mode: "webrtc,mse", columns: 2, ...(config || {}) };
-    const cols = Math.min(4, Math.max(1, parseInt(this._config.columns, 10) || 2));
-    this.style.setProperty("--neolink-columns", String(cols));
+    this._config = { muted: true, player: "auto", mode: "webrtc,mse", ...(config || {}) };
     this._muted = this._config.muted !== false;
     this._built = false;
     if (this._hass) this._render();
@@ -531,6 +533,12 @@ class NeolinkCameraCard extends HTMLElement {
       tile.addEventListener("click", () => this._play(cam.entity));
       strip.appendChild(tile);
     }
+    // Thumbnails per row: all on one row up to 3 cameras, then 2 per row.
+    const n = cams.length;
+    const auto = n <= 3 ? n : n === 4 ? 2 : 3;
+    const cols = Math.min(4, Math.max(1, parseInt(this._config.columns, 10) || auto));
+    this.style.setProperty("--neolink-columns", String(cols));
+    this.toggleAttribute("dense", cols >= 3);
     this._built = true;
     this._camKey = cams.map((c) => c.entity).join(",");
     if (keep && this._active) {
@@ -842,6 +850,7 @@ const EDITOR_LABELS = {
     player_native: "Player di Home Assistant",
     mode: "Modalità video (WebRTC Camera)",
     columns: "Miniature per riga",
+    columns_auto: "Automatico (fino a 3 in fila, poi 2 per riga)",
     "mode_webrtc,mse": "WebRTC, se non va MSE (consigliato)",
     "mode_mse": "solo MSE",
     "mode_webrtc": "solo WebRTC",
@@ -857,6 +866,7 @@ const EDITOR_LABELS = {
     player_native: "Home Assistant player",
     mode: "Video mode (WebRTC Camera)",
     columns: "Thumbnails per row",
+    columns_auto: "Automatic (up to 3 in a row, then 2 per row)",
     "mode_webrtc,mse": "WebRTC, fall back to MSE (recommended)",
     "mode_mse": "MSE only",
     "mode_webrtc": "WebRTC only",
@@ -904,7 +914,15 @@ class NeolinkCameraCardEditor extends HTMLElement {
           { name: "muted", selector: { boolean: {} } },
           {
             name: "columns",
-            selector: { number: { min: 1, max: 4, step: 1, mode: "slider" } },
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: ["auto", "1", "2", "3", "4"].map((v) => ({
+                  value: v,
+                  label: v === "auto" ? this._l("columns_auto") : v,
+                })),
+              },
+            },
           },
           {
             name: "player",
@@ -944,7 +962,7 @@ class NeolinkCameraCardEditor extends HTMLElement {
       muted: c.muted !== false,
       player: c.player || "auto",
       mode: c.mode || "webrtc,mse",
-      columns: parseInt(c.columns, 10) || 2,
+      columns: parseInt(c.columns, 10) ? String(parseInt(c.columns, 10)) : "auto",
     };
   }
 
@@ -990,7 +1008,7 @@ class NeolinkCameraCardEditor extends HTMLElement {
     else delete config.player;
     if (value.mode && value.mode !== "webrtc,mse") config.mode = value.mode;
     else delete config.mode;
-    if (value.columns && Number(value.columns) !== 2) config.columns = Number(value.columns);
+    if (parseInt(value.columns, 10)) config.columns = parseInt(value.columns, 10);
     else delete config.columns;
     this._config = config;
     this.dispatchEvent(
