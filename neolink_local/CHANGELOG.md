@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.21
+
+- **La card delle telecamere ora è un progetto a sé:
+  [Live Camera Card](https://github.com/domotica-lab/live-camera-card).**
+  Per un utilizzo ottimale delle telecamere Neolink usa quella: funziona con
+  qualsiasi telecamera, ha i pulsanti e il PTZ sul video, la posizione di LIVE
+  e del nome a scelta e l'editor visuale per ogni telecamera.
+- L'integrazione non carica più `neolink-camera-card`. **Prima di aggiornare
+  installa Live Camera Card da HACS**: le card `custom:neolink-camera-card`
+  già nelle dashboard continuano a funzionare con lei, senza cambiare YAML.
+- L'add-on non cambia (stessa immagine della 1.0.15).
+
 ## 1.0.20
 
 Card delle telecamere ridisegnata nello stile di Camera Gallery Card.

@@ -1,10 +1,6 @@
 {
   "domain": "neolink_local",
   "name": "Neolink Local",
-  "after_dependencies": [
-    "frontend",
-    "http"
-  ],
   "codeowners": [
     "@domotica-lab"
   ],
@@ -15,5 +11,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/domotica-lab/neolink-local/issues",
   "requirements": [],
-  "version": "1.0.20"
+  "version": "1.0.21"
 }
