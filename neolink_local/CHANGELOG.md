@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.19
+
+- **Card delle telecamere: miniature in griglia** (2 per riga di
+  predefinito, opzione `columns` da 1 a 4) invece di una fila che tagliava
+  l'ultima telecamera.
+- **Modalità video `webrtc,mse` predefinita:** il player prova WebRTC (meglio
+  su iPhone) e, dove il browser non lo supporta, passa da solo a MSE (ad
+  esempio su alcuni Android). Si cambia con l'opzione `mode` o dall'editor
+  visuale.
+- L'add-on non cambia (stessa immagine della 1.0.15).
+
 ## 1.0.18
 
 Card delle telecamere ridisegnata nello stile di Home Assistant.

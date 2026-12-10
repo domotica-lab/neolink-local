@@ -19,9 +19,11 @@
  *   autoplay: camera.portone   # start this camera when the card is shown
  *   muted: true                # start muted (default)
  *   player: auto               # auto | webrtc | native
+ *   mode: webrtc,mse           # WebRTC Camera modes, tried in order (default)
+ *   columns: 2                 # thumbnails per row (1-4, default 2)
  */
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const PLATFORM = "neolink_local";
 
 const STRINGS = {
@@ -140,16 +142,12 @@ const STYLE = `
 
   /* ---- camera strip ---- */
   .strip {
-    display: flex; gap: 8px; padding: 12px 16px 16px;
-    overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px;
-    scrollbar-width: none;
+    display: grid; grid-template-columns: repeat(var(--neolink-columns, 2), minmax(0, 1fr));
+    gap: 12px 8px; padding: 12px 16px 16px;
   }
-  .strip::-webkit-scrollbar { display: none; }
   .tile {
-    all: unset; cursor: pointer; flex: none;
-    width: calc((100% - 24px) / 4); min-width: 112px;
+    all: unset; cursor: pointer; min-width: 0;
     display: flex; flex-direction: column; gap: 6px;
-    scroll-snap-align: start;
   }
   .thumb {
     position: relative; aspect-ratio: 16 / 9; overflow: hidden;
@@ -208,7 +206,9 @@ class NeolinkCameraCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = { muted: true, player: "auto", ...(config || {}) };
+    this._config = { muted: true, player: "auto", mode: "webrtc,mse", columns: 2, ...(config || {}) };
+    const cols = Math.min(4, Math.max(1, parseInt(this._config.columns, 10) || 2));
+    this.style.setProperty("--neolink-columns", String(cols));
     this._muted = this._config.muted !== false;
     this._built = false;
     if (this._hass) this._render();
@@ -527,7 +527,9 @@ class NeolinkCameraCard extends HTMLElement {
       const el = document.createElement("webrtc-camera");
       el.setConfig({
         entity,
-        mode: "mse",
+        // WebRTC Camera tries the modes in order: WebRTC where the browser
+        // supports it (e.g. iPhone), else MSE (e.g. some Android browsers).
+        mode: this._config.mode || "webrtc,mse",
         media: "video,audio",
         muted: this._muted,
         ui: false,
@@ -649,6 +651,12 @@ const EDITOR_LABELS = {
     player_auto: "Automatico (WebRTC Camera se installata)",
     player_webrtc: "WebRTC Camera (MSE)",
     player_native: "Player di Home Assistant",
+    mode: "Modalità video (WebRTC Camera)",
+    columns: "Miniature per riga",
+    "mode_webrtc,mse": "WebRTC, se non va MSE (consigliato)",
+    "mode_mse": "solo MSE",
+    "mode_webrtc": "solo WebRTC",
+    "mode_mse,webrtc": "MSE, se non va WebRTC",
   },
   en: {
     cameras: "Cameras (empty = all, in the chosen order)",
@@ -658,6 +666,12 @@ const EDITOR_LABELS = {
     player_auto: "Automatic (WebRTC Camera if installed)",
     player_webrtc: "WebRTC Camera (MSE)",
     player_native: "Home Assistant player",
+    mode: "Video mode (WebRTC Camera)",
+    columns: "Thumbnails per row",
+    "mode_webrtc,mse": "WebRTC, fall back to MSE (recommended)",
+    "mode_mse": "MSE only",
+    "mode_webrtc": "WebRTC only",
+    "mode_mse,webrtc": "MSE, fall back to WebRTC",
   },
 };
 
@@ -700,6 +714,10 @@ class NeolinkCameraCardEditor extends HTMLElement {
         schema: [
           { name: "muted", selector: { boolean: {} } },
           {
+            name: "columns",
+            selector: { number: { min: 1, max: 4, step: 1, mode: "slider" } },
+          },
+          {
             name: "player",
             selector: {
               select: {
@@ -707,6 +725,18 @@ class NeolinkCameraCardEditor extends HTMLElement {
                 options: ["auto", "webrtc", "native"].map((v) => ({
                   value: v,
                   label: this._l(`player_${v}`),
+                })),
+              },
+            },
+          },
+          {
+            name: "mode",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: ["webrtc,mse", "mse", "webrtc", "mse,webrtc"].map((v) => ({
+                  value: v,
+                  label: this._l(`mode_${v}`),
                 })),
               },
             },
@@ -724,6 +754,8 @@ class NeolinkCameraCardEditor extends HTMLElement {
       autoplay: c.autoplay || "",
       muted: c.muted !== false,
       player: c.player || "auto",
+      mode: c.mode || "webrtc,mse",
+      columns: parseInt(c.columns, 10) || 2,
     };
   }
 
@@ -767,6 +799,10 @@ class NeolinkCameraCardEditor extends HTMLElement {
     else delete config.muted;
     if (value.player && value.player !== "auto") config.player = value.player;
     else delete config.player;
+    if (value.mode && value.mode !== "webrtc,mse") config.mode = value.mode;
+    else delete config.mode;
+    if (value.columns && Number(value.columns) !== 2) config.columns = Number(value.columns);
+    else delete config.columns;
     this._config = config;
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })

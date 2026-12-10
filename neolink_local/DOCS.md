@@ -135,6 +135,8 @@ cameras:              # quali camere e in che ordine (predefinito: tutte)
 autoplay: camera.portone  # parte da sola quando apri la card
 muted: true               # audio spento all'avvio (predefinito)
 player: auto              # auto | webrtc | native
+mode: webrtc,mse          # WebRTC, se non va MSE (predefinito)
+columns: 2                # miniature per riga, da 1 a 4
 ```
 
 Con `player: auto` usa la card **WebRTC Camera** (AlexxIT) in modalità MSE se è
