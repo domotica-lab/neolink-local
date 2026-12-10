@@ -109,12 +109,13 @@ le camere e non è visibile dal resto della rete.
 ### Card delle telecamere
 
 L'integrazione porta con sé una card per la dashboard, già caricata: non serve
-aggiungere risorse. In alto c'è un visore grande, sotto una striscia di
-miniature. Tocchi una miniatura e parte quella telecamera; **la precedente si
-chiude prima**, così il Wi-Fi porta un solo video alla volta. Le miniature sono
+aggiungere risorse. In alto c'è la vista live con gli angoli arrotondati, sotto
+una griglia di telecamere. Quando la card si apre parte da sola la prima
+telecamera; tocchi un'altra miniatura e parte quella, **la precedente si chiude
+prima**, così il Wi-Fi porta un solo video alla volta. Le miniature sono
 l'ultima immagine salvata dall'add-on e non svegliano le camere. Su ogni
-telecamera vedi batteria (con l'icona di ricarica) e un pallino: verde =
-collegata, grigio = in standby, rosso = non disponibile.
+telecamera vedi la batteria in percentuale e un pallino: verde = collegata,
+grigio = in standby, rosso = non disponibile.
 
 ```yaml
 type: custom:neolink-camera-card
@@ -123,7 +124,7 @@ type: custom:neolink-camera-card
 Basta questo: trova da sola tutte le camere Neolink Local con i loro sensori.
 Puoi anche aggiungerla senza YAML: **Modifica plancia → Aggiungi scheda →
 Neolink Camera Card**; le opzioni qui sotto si impostano dall'editor visuale.
-Il video si ferma quando chiudi il popup, cambi scheda o premi ✕.
+Il video si ferma quando chiudi il popup o cambi scheda; riaprendo riparte.
 
 Opzioni facoltative:
 
@@ -132,7 +133,8 @@ type: custom:neolink-camera-card
 cameras:              # quali camere e in che ordine (predefinito: tutte)
   - camera.portone
   - camera.giardino
-autoplay: camera.portone  # parte da sola quando apri la card
+autoplay: camera.portone  # quale parte all'apertura (predefinito: la prima;
+                          # false = nessuna)
 muted: true               # audio spento all'avvio (predefinito)
 player: auto              # auto | webrtc | native
 mode: webrtc,mse          # WebRTC, se non va MSE (predefinito)

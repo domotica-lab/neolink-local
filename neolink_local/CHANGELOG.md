@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.20
+
+Card delle telecamere ridisegnata nello stile di Camera Gallery Card.
+
+- **Vista live arrotondata** dentro la card, senza la fascia scura sotto.
+- **Parte da sola la prima telecamera** (o quella di `autoplay`) quando apri
+  la card; cambiando telecamera la precedente si chiude, chiudendo il popup si
+  ferma tutto. Niente più "Scegli una telecamera" né pulsante ✕.
+- Sul video solo l'essenziale: stato *Live* in alto, nome in basso, audio e
+  schermo intero in piccoli pulsanti semitrasparenti.
+- Mentre si collega si vede l'ultima immagine nitida, con lo stesso taglio del
+  video, invece di una versione sfocata.
+- Griglia a 2 colonne con nome e batteria (solo percentuale) sulla stessa riga;
+  la telecamera in onda è evidenziata, le altre attenuate.
+- L'add-on non cambia (stessa immagine della 1.0.15).
+
 ## 1.0.19
 
 - **Card delle telecamere: miniature in griglia** (2 per riga di
